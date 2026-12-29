@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private learner profile preferences scoped to the authenticated owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Learner display name.",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "activeTrackId": {
+          "type": "string",
+          "description": "Most recently viewed learning track ID.",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "displayName", "activeTrackId", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "Lesson Progress",
+      "description": "Saved completion state, notes, and last code draft for a single lesson.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "lessonId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "lastCode": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "lessonId", "trackId", "completed", "notes", "lastCode", "updatedAt"]
+    },
+    "SetupProgress": {
+      "title": "Setup Progress",
+      "description": "Completion state for an individual environment or deployment setup checklist step.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "setupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groupId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "completed": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "setupId", "groupId", "completed", "updatedAt"]
+    },
+    "SandboxDraft": {
+      "title": "Sandbox Draft",
+      "description": "A saved HTML/CSS/JavaScript live sandbox project.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "html": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30000
+        },
+        "css": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30000
+        },
+        "js": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 30000
+        },
+        "templateId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "html", "css", "js", "templateId", "createdAt", "updatedAt"]
+    },
+    "AppProject": {
+      "title": "App Project",
+      "description": "A real application blueprint and build checklist from planning through deployment.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 1000
+        },
+        "stack": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["planning", "coding", "setup", "deployed"]
+        },
+        "checkedTasks": {
+          "type": "array",
+          "description": "Bounded list of completed task IDs (max 40)."
+        },
+        "notes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 5000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "description", "stack", "stage", "checkedTasks", "notes", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private learner profile document owned by userId."
+    },
+    "/users/{userId}/lessonProgress/{lessonId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Per-lesson completion status, saved code draft, and personal notes."
+    },
+    "/users/{userId}/setupProgress/{setupId}": {
+      "schema": { "$ref": "#/entities/SetupProgress" },
+      "description": "Per-step setup guide completion records."
+    },
+    "/users/{userId}/sandboxes/{sandboxId}": {
+      "schema": { "$ref": "#/entities/SandboxDraft" },
+      "description": "Saved HTML/CSS/JS live sandbox drafts."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/AppProject" },
+      "description": "User application build blueprints and launch checklists."
+    }
+  }
+}

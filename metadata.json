@@ -1,0 +1,6 @@
+{
+  "name": "Stackforge",
+  "description": "Learn to code and build real applications step by step — from HTML, CSS, JavaScript, and backend architecture to local environment setups and production deployment.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

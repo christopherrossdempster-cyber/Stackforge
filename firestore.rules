@@ -1,0 +1,277 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared Hardened Primitives ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSlug(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen && val.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalSlug(val, maxLen) {
+      return val is string && val.size() <= maxLen && val.matches('^[a-zA-Z0-9_\\-]*$');
+    }
+
+    function isParentUserOwner(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+    }
+
+    // ---- Validation Blueprints ----
+    function isValidUserProfile(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.displayName is string &&
+        data.displayName.size() <= 100 &&
+        isValidSlug(data.activeTrackId, 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidLessonProgress(data, userId, lessonId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidSlug(data.lessonId, 80) &&
+        data.lessonId == lessonId &&
+        isValidSlug(data.trackId, 60) &&
+        data.completed is bool &&
+        data.notes is string &&
+        data.notes.size() <= 4000 &&
+        data.lastCode is string &&
+        data.lastCode.size() <= 20000 &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSetupProgress(data, userId, setupId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        isValidSlug(data.setupId, 80) &&
+        data.setupId == setupId &&
+        isValidSlug(data.groupId, 60) &&
+        data.completed is bool &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidSandboxDraft(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.html is string &&
+        data.html.size() <= 30000 &&
+        data.css is string &&
+        data.css.size() <= 30000 &&
+        data.js is string &&
+        data.js.size() <= 30000 &&
+        isValidOptionalSlug(data.templateId, 60) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    function isValidStringList(arr, maxSize) {
+      return arr is list &&
+        arr.size() <= maxSize &&
+        (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 80));
+    }
+
+    function isValidAppProject(data, userId) {
+      return data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.ownerId == userId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.description is string &&
+        data.description.size() <= 1000 &&
+        data.stack is string &&
+        data.stack.size() >= 1 &&
+        data.stack.size() <= 120 &&
+        data.stage is string &&
+        data.stage in ['planning', 'coding', 'setup', 'deployed'] &&
+        isValidStringList(data.checkedTasks, 40) &&
+        data.notes is string &&
+        data.notes.size() <= 5000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        data.updatedAt == request.time;
+    }
+
+    // ---- /users/{userId} (strictly private, no blanket list) ----
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll(['ownerId', 'displayName', 'activeTrackId', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'displayName', 'activeTrackId', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time;
+
+      allow update: if isVerifiedOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'activeTrackId', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // ---- /users/{userId}/lessonProgress/{lessonId} ----
+      match /lessonProgress/{lessonId} {
+        allow get: if isValidId(userId) && isValidId(lessonId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(lessonId) &&
+          incoming().keys().hasAll(['ownerId', 'lessonId', 'trackId', 'completed', 'notes', 'lastCode', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'lessonId', 'trackId', 'completed', 'notes', 'lastCode', 'updatedAt']) &&
+          isValidLessonProgress(incoming(), userId, lessonId) &&
+          isParentUserOwner(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(lessonId) &&
+          isValidLessonProgress(incoming(), userId, lessonId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().lessonId == existing().lessonId &&
+          incoming().trackId == existing().trackId &&
+          isParentUserOwner(userId) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastCode', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'notes', 'lastCode', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(lessonId);
+      }
+
+      // ---- /users/{userId}/setupProgress/{setupId} ----
+      match /setupProgress/{setupId} {
+        allow get: if isValidId(userId) && isValidId(setupId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(setupId) &&
+          incoming().keys().hasAll(['ownerId', 'setupId', 'groupId', 'completed', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'setupId', 'groupId', 'completed', 'updatedAt']) &&
+          isValidSetupProgress(incoming(), userId, setupId) &&
+          isParentUserOwner(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(setupId) &&
+          isValidSetupProgress(incoming(), userId, setupId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().setupId == existing().setupId &&
+          incoming().groupId == existing().groupId &&
+          isParentUserOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(setupId);
+      }
+
+      // ---- /users/{userId}/sandboxes/{sandboxId} ----
+      match /sandboxes/{sandboxId} {
+        allow get: if isValidId(userId) && isValidId(sandboxId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sandboxId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'html', 'css', 'js', 'templateId', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'html', 'css', 'js', 'templateId', 'createdAt', 'updatedAt']) &&
+          isValidSandboxDraft(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          isParentUserOwner(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(sandboxId) &&
+          isValidSandboxDraft(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          isParentUserOwner(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'html', 'css', 'js', 'templateId', 'updatedAt']);
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sandboxId);
+      }
+
+      // ---- /users/{userId}/projects/{projectId} ----
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(projectId) &&
+          incoming().keys().hasAll(['ownerId', 'title', 'description', 'stack', 'stage', 'checkedTasks', 'notes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'title', 'description', 'stack', 'stage', 'checkedTasks', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidAppProject(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          isParentUserOwner(userId);
+
+        allow update: if isVerifiedOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(projectId) &&
+          isValidAppProject(incoming(), userId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          isParentUserOwner(userId) &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['stage', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['checkedTasks', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'stack', 'stage', 'checkedTasks', 'notes', 'updatedAt'])
+          );
+
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(projectId);
+      }
+    }
+  }
+}
